@@ -8,7 +8,7 @@ from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.schemas import LinkCreate, LinkRead
+from app.schemas import EnrichmentStatus, LinkCreate, LinkRead
 from app.services.links import capture_link, list_links
 from app.services.urls import InvalidLinkURL
 
@@ -63,6 +63,7 @@ async def get_links(
     engine: DatabaseEngine,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=2_147_483_647)] = 0,
+    enrichment_status: Annotated[EnrichmentStatus | None, Query()] = None,
 ) -> list[LinkRead]:
     with handle_unavailable_database():
-        return await list_links(engine, limit=limit, offset=offset)
+        return await list_links(engine, limit=limit, offset=offset, enrichment_status=enrichment_status)

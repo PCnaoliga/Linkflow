@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.models import Link
-from app.schemas import LinkRead, TriageStatus
+from app.schemas import EnrichmentStatus, LinkRead, TriageStatus
 from app.services.classifier import classify_link
 from app.services.urls import normalize_url
 
@@ -34,6 +34,7 @@ async def capture_link(engine: AsyncEngine, url: str) -> CaptureResult:
             url=normalized.url,
             domain=normalized.domain,
             link_type=classify_link(normalized.url),
+            enrichment_status="pending",
         )
         .on_conflict_do_nothing(index_elements=[links.c.url])
         .returning(links)
@@ -71,13 +72,17 @@ async def set_link_status(
         return StatusResult(link=LinkRead.model_validate(row), changed=changed)
 
 
-async def list_links(engine: AsyncEngine, *, limit: int, offset: int) -> list[LinkRead]:
+async def list_links(
+    engine: AsyncEngine, *, limit: int, offset: int, enrichment_status: EnrichmentStatus | None = None
+) -> list[LinkRead]:
     statement = (
         select(links)
         .order_by(links.c.created_at.desc(), links.c.id.desc())
         .limit(limit)
         .offset(offset)
     )
+    if enrichment_status is not None:
+        statement = statement.where(links.c.enrichment_status == enrichment_status)
     async with engine.connect() as connection:
         result = await connection.execute(statement)
         return [LinkRead.model_validate(row) for row in result.mappings()]

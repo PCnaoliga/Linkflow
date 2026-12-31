@@ -57,3 +57,14 @@ class TelegramSettings(Settings):
         if not re.fullmatch(r"[0-9]{5,16}:[A-Za-z0-9_-]{25,}", token.get_secret_value()):
             raise ValueError("Formato de token inválido.")
         return token
+
+
+class EnrichmentSettings(Settings):
+    gemini_enabled: bool = False
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$")
+
+    @field_validator("gemini_api_key", "gemini_model", mode="before")
+    @classmethod
+    def allow_empty_gemini_setting(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value

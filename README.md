@@ -13,6 +13,7 @@ Serviço local para capturar links, classificá-los sem rede e fazer a triagem p
 | **1 · Captura pela API** | `POST /links` e `GET /links` | 0.3, 0.4 | URLs inválidas não são gravadas; capturas equivalentes não duplicam registros, mesmo em paralelo. |
 | **2 · Captura pelo Telegram** | Long polling no grupo e tópico `Inbox` autorizados | 1 | Bot confirma `salvo` ou `já cadastrado` e não avança o offset de uma mensagem válida até concluir todas as gravações. |
 | **3 · Triagem diária** | Classificação local, botões, tópicos opcionais e `systemd --user` | 2 | Tipo e status persistem no banco; sem destino configurado o cartão fica no Inbox. |
+| **4 · Enriquecimento** | Fila, metadados HTML e sugestão opcional do Gemini | 3 | Captura não espera pela rede; falhas são inspecionáveis e a triagem permanece intacta. |
 
 ## Rodar localmente
 
@@ -46,7 +47,7 @@ Para rodar só a API no NixOS, use `nix-shell --run '.venv/bin/uvicorn app.main:
 Com a API rodando, execute em outro terminal (ative a `.venv` para usar o Alembic):
 
 ```bash
-alembic current                    # deve mostrar 0003 (head)
+alembic current                    # deve mostrar 0004 (head)
 alembic check                      # sem diferenças entre a migração e o modelo
 curl -i http://127.0.0.1:8000/health # 200: banco disponível
 docker compose stop postgres
@@ -121,6 +122,26 @@ journalctl --user -u linkflow-bot.service -f
 ```
 
 Os logs registram eventos de captura, tipo, mudança de status e falhas com IDs e códigos, sem exibir o token ou a URL. No NixOS, a unidade e o override também podem ser declarados no Home Manager depois de validados.
+
+## Enriquecer links (opcional)
+
+Atualize as dependências e aplique a migração `0004` antes de reiniciar o bot ou a API com o código novo. A captura marca novos registros como `pending` na mesma gravação, sem acessar o destino. A migração deixa os links antigos em `not_queued`: nada do acervo anterior é enviado à fila automaticamente.
+
+```bash
+python -m pip install -e .
+alembic upgrade head
+curl 'http://127.0.0.1:8000/links?enrichment_status=pending'
+# Copie o UUID de um link público que você quer testar:
+python -m app.enrichment --link UUID
+```
+
+No NixOS, rode esses comandos dentro de `nix-shell`. `--link UUID` enfileira ou reprocessa só aquele registro e faz uma tentativa; `--once` processa até um item já disponível; `--run` inicia o consumo contínuo. O worker não é iniciado automaticamente pelo serviço do Telegram. A fila recupera reservas com mais de oito minutos. O estado `failed_retryable` indica nova tentativa programada; após três tentativas, ou em erro não recuperável, vai para `failed_permanent`. Use `--link UUID` para tentar explicitamente de novo.
+
+A extração aceita HTML público pelas portas 80/443, sem proxy, sem credenciais ou parâmetros comuns de autenticação, e com no máximo cinco redirecionamentos, 15 segundos e 1,5 MB por página. Cada conexão usa um IP previamente validado, mantendo a verificação TLS do nome original. Não são baixados scripts, imagens ou outros recursos da página.
+
+**Gemini:** teste primeiro sem IA. Depois, se quiser enviar uma pequena amostra, configure `GEMINI_ENABLED=true`, `GEMINI_API_KEY` e `GEMINI_MODEL` (o identificador de um modelo disponível na sua conta, sem `models/`) no `.env` local. O worker omite endereços e outros dados sensíveis reconhecíveis e não envia conteúdo de uma página se a URL original ou algum salto tiver query. Sem chave/modelo, com cota esgotada ou resposta inválida, título e descrição continuam disponíveis.
+
+`GET /links` expõe os estados da fila, metadados e a sugestão separada. `enriched_at` é a data do último enriquecimento concluído; `updated_at` continua reservado para triagem. Nenhuma sugestão altera `link_type`, o status de leitura ou cartões já enviados ao Telegram.
 
 ## Rodar os testes
 

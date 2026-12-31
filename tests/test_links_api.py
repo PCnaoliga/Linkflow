@@ -47,6 +47,8 @@ async def test_capture_and_replay_return_the_same_record(client):
     assert link["domain"] == "example.com"
     assert link["status"] == "inbox"
     assert link["link_type"] == "outro"
+    assert link["enrichment_status"] == "pending"
+    assert link["title"] is None and link["suggested_type"] is None
     assert link["updated_at"] == link["created_at"]
     assert datetime.fromisoformat(link["created_at"]).tzinfo is not None
 
@@ -102,3 +104,16 @@ async def test_list_is_sorted_newest_first_and_paginates(client):
     assert newest.json() == [second.json()]
     assert previous.json() == [first.json()]
     assert (await client.get("/links", params={"limit": 101})).status_code == 422
+
+
+async def test_can_inspect_enrichment_queue_via_api_filter(client):
+    url = f"https://example.com/{uuid4().hex}"
+    captured = await client.post("/links", json={"url": url})
+    assert captured.status_code == 201
+    pending = await client.get("/links", params={"enrichment_status": "pending", "limit": 1})
+    assert pending.status_code == 200
+    assert pending.json() == [captured.json()]
+    completed = await client.get("/links", params={"enrichment_status": "completed"})
+    assert completed.status_code == 200
+    assert all(link["id"] != captured.json()["id"] for link in completed.json())
+    assert (await client.get("/links", params={"enrichment_status": "unknown"})).status_code == 422

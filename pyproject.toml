@@ -16,6 +16,7 @@ dependencies = [
     "alembic>=1.16,<2",
     "pydantic-settings>=2.12,<3",
     "httpx>=0.28,<1",
+    "httpcore>=1.0.7,<2",
     "idna>=3.7,<4",
 ]
 
