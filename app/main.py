@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.links import router as links_router
 from app.config import Settings
 from app.database import create_database_engine
 
@@ -23,6 +24,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="LinkFlow", lifespan=lifespan)
+app.include_router(links_router)
 
 
 @app.get("/health", responses={503: {"description": "Banco indisponível"}})

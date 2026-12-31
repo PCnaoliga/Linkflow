@@ -1,6 +1,6 @@
 # LinkFlow
 
-Serviço pessoal de captura e triagem de links. Esta primeira etapa prepara o PostgreSQL local, a migração inicial e a API mínima. Ainda não há captura de links, bot ou integração com o Obsidian.
+Serviço pessoal de captura e triagem de links. A API local já salva e lista links no PostgreSQL. O bot do Telegram e a integração com o Obsidian ficam para etapas seguintes.
 
 ## Grade de desenvolvimento
 
@@ -47,3 +47,44 @@ curl -i http://127.0.0.1:8000/health # 200 novamente, sem reiniciar a API
 ```
 
 O `/health` executa `SELECT 1` com limite de três segundos. Ele verifica a conexão e não substitui `alembic current` para checar a versão da tabela.
+
+## Capturar e listar links
+
+```bash
+curl -i http://127.0.0.1:8000/links \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://EXAMPLE.com:443/artigo?id=42&utm_source=teste#intro"}'
+
+curl -i http://127.0.0.1:8000/links \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/artigo?id=42#intro"}'
+
+curl 'http://127.0.0.1:8000/links?limit=10&offset=0'
+```
+
+- `POST /links` retorna `201` na primeira captura e `200` com o mesmo registro se a URL já estiver cadastrada. O registro contém `id`, `url`, `domain`, `status` e `created_at`. Uma URL inválida retorna `422` e não é gravada.
+- `GET /links` retorna uma lista do mais recente para o mais antigo. `limit` é `50` por padrão (máximo `100`) e `offset` começa em `0`.
+- A captura não acessa o destino. Aceita URLs HTTP(S) sem usuário ou senha, normaliza host e porta padrão e remove os parâmetros de rastreio conhecidos `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` e `utm_id`. Preserva caminhos, fragmentos e a ordem e a codificação dos demais parâmetros. Se detectar parâmetros comuns de assinatura ou token, mantém a consulta inteira. A URL normalizada tem limite de 2.048 bytes.
+
+## Rodar os testes
+
+```bash
+python -m pip install -e '.[test]'
+python -m pytest
+```
+
+Para incluir os testes de integração, use um PostgreSQL separado na porta `55432` (ou escolha outra porta livre). Execute o bloco abaixo na raiz do repositório, com a `.venv` ativa. Ao sair, o bloco remove o volume do projeto de teste `linkflow-api-test`.
+
+```bash
+(
+  set -e
+  export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=55432
+  export POSTGRES_DB=linkflow_test POSTGRES_USER=linkflow
+  export POSTGRES_PASSWORD=senha-local-de-teste LINKFLOW_TEST_POSTGRES=1
+
+  docker compose --env-file .env.example -p linkflow-api-test up -d --wait postgres
+  trap 'docker compose --env-file .env.example -p linkflow-api-test down --volumes' EXIT
+  alembic upgrade head
+  python -m pytest
+)
+```
