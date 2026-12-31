@@ -72,6 +72,13 @@ async def set_link_status(
         return StatusResult(link=LinkRead.model_validate(row), changed=changed)
 
 
+async def get_link(engine: AsyncEngine, link_id: UUID) -> LinkRead | None:
+    async with engine.connect() as connection:
+        result = await connection.execute(select(links).where(links.c.id == link_id))
+        row = result.mappings().one_or_none()
+        return LinkRead.model_validate(row) if row is not None else None
+
+
 async def list_links(
     engine: AsyncEngine, *, limit: int, offset: int, enrichment_status: EnrichmentStatus | None = None
 ) -> list[LinkRead]:

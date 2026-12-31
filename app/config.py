@@ -68,3 +68,9 @@ class EnrichmentSettings(Settings):
     @classmethod
     def allow_empty_gemini_setting(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
+
+
+class ObsidianSettings(BaseSettings):
+    model_config = Settings.model_config
+
+    obsidian_vault_path: str | None = None

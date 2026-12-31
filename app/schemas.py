@@ -37,3 +37,9 @@ class LinkRead(BaseModel):
     enrichment_started_at: datetime | None = None
     enrichment_next_attempt_at: datetime | None = None
     enrichment_error: str | None = None
+
+
+class ObsidianExportResult(BaseModel):
+    exported: bool
+    path: str
+    reason: Literal["already_exists"] | None = None

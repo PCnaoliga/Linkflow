@@ -14,6 +14,7 @@ Serviço local para capturar links, classificá-los sem rede e fazer a triagem p
 | **2 · Captura pelo Telegram** | Long polling no grupo e tópico `Inbox` autorizados | 1 | Bot confirma `salvo` ou `já cadastrado` e não avança o offset de uma mensagem válida até concluir todas as gravações. |
 | **3 · Triagem diária** | Classificação local, botões, tópicos opcionais e `systemd --user` | 2 | Tipo e status persistem no banco; sem destino configurado o cartão fica no Inbox. |
 | **4 · Enriquecimento** | Fila, metadados HTML e sugestão opcional do Gemini | 3 | Captura não espera pela rede; falhas são inspecionáveis e a triagem permanece intacta. |
+| **5 · Exportação manual** | Markdown com frontmatter YAML para o Obsidian | 3 | Exportar duas vezes preserva uma única nota, inclusive depois de edições manuais. |
 
 ## Rodar localmente
 
@@ -144,6 +145,22 @@ A extração aceita HTML público pelas portas 80/443, sem proxy, sem credenciai
 Na sugestão do Gemini, vagas e páginas de carreira têm prioridade sobre o assunto da vaga. Tecnologia, cursos, livros técnicos e materiais de estudo ficam em `tecnico`. `livro` é reservado a fantasia, ficção e derivados não técnicos; outros casos, ou trechos sem evidência suficiente, recebem `outro`.
 
 `GET /links` expõe os estados da fila, metadados e a sugestão separada. `enriched_at` é a data do último enriquecimento concluído; `updated_at` continua reservado para triagem. Nenhuma sugestão altera `link_type`, o status de leitura ou cartões já enviados ao Telegram.
+
+## Exportar manualmente para o Obsidian
+
+Configure `OBSIDIAN_VAULT_PATH` no `.env` com o caminho absoluto de um cofre existente. Comece com um cofre de teste. Essa configuração não é necessária para iniciar a API ou o bot, e nada é exportado automaticamente.
+
+Com a API local rodando, escolha o UUID em `GET /links`:
+
+```bash
+curl -i -X POST http://127.0.0.1:8000/links/UUID/export-obsidian
+```
+
+- `201`: nota criada em `0-Inbox/Links/<uuid>.md`, com frontmatter YAML. Sem título, usa o domínio.
+- `200` com `exported: false` e `reason: "already_exists"`: a nota existente não foi modificada.
+- `404`: UUID válido, mas o link não existe. `503`: cofre não configurado, inacessível ou destino inseguro. `500`: o sistema de arquivos não permitiu a escrita segura.
+
+A publicação é atômica e não sobrescreve arquivos, mesmo com duas exportações simultâneas. O destino precisa aceitar hard links locais; o exportador recusa redirecionamentos por links simbólicos. Esta versão não altera o registro no banco, não inclui botão no Telegram e não executa comandos Git no cofre.
 
 ## Rodar os testes
 

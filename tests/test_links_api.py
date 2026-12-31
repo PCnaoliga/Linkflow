@@ -117,3 +117,38 @@ async def test_can_inspect_enrichment_queue_via_api_filter(client):
     assert completed.status_code == 200
     assert all(link["id"] != captured.json()["id"] for link in completed.json())
     assert (await client.get("/links", params={"enrichment_status": "unknown"})).status_code == 422
+
+
+async def test_export_to_obsidian_api_is_idempotent(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
+    response = await client.post("/links", json={"url": f"https://example.org/{uuid4().hex}"})
+    assert response.status_code == 201
+    original = response.json()
+    path = f"/links/{original['id']}/export-obsidian"
+    expected_path = f"0-Inbox/Links/{original['id']}.md"
+
+    created = await client.post(path)
+    assert created.status_code == 201
+    assert created.json() == {"exported": True, "path": expected_path, "reason": None}
+    note = tmp_path / expected_path
+    note.write_text(note.read_text() + "\nEdição preservada.\n")
+    manual = note.read_bytes()
+
+    repeated = await client.post(path)
+    assert repeated.status_code == 200
+    assert repeated.json() == {"exported": False, "path": expected_path, "reason": "already_exists"}
+    assert note.read_bytes() == manual
+    assert (await client.post("/links", json={"url": original["url"]})).json() == original
+
+
+async def test_obsidian_is_optional_and_unknown_links_do_not_create_notes(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", "")
+    captured = await client.post("/links", json={"url": f"https://example.org/{uuid4().hex}"})
+    assert captured.status_code == 201 and (await client.get("/health")).status_code == 200
+    existing = await client.post(f"/links/{captured.json()['id']}/export-obsidian")
+    assert existing.status_code == 503 and "OBSIDIAN_VAULT_PATH" in existing.json()["detail"]
+
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
+    assert (await client.post(f"/links/{uuid4()}/export-obsidian")).status_code == 404
+    assert (await client.post("/links/nao-e-uuid/export-obsidian")).status_code == 422
+    assert list(tmp_path.iterdir()) == []
