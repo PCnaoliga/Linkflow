@@ -4,6 +4,8 @@ from typing import Any
 import httpx
 from pydantic import SecretStr
 
+from app.bot.cards import Keyboard
+
 
 POLL_TIMEOUT = 30
 
@@ -52,6 +54,14 @@ class TelegramClient:
         code = data.get("error_code")
         parameters = data.get("parameters")
         retry_after = parameters.get("retry_after") if isinstance(parameters, dict) else None
+        description = data.get("description")
+        if (
+            method == "editMessageText"
+            and (code == 400 or response.status_code == 400)
+            and isinstance(description, str)
+            and "message is not modified" in description.lower()
+        ):
+            return None
         raise TelegramError(
             method,
             code if type(code) is int else response.status_code,
@@ -59,7 +69,10 @@ class TelegramClient:
         )
 
     async def get_updates(self, offset: int | None) -> list[dict[str, Any]]:
-        payload = {"timeout": POLL_TIMEOUT, "allowed_updates": ["message"]}
+        payload: dict[str, Any] = {
+            "timeout": POLL_TIMEOUT,
+            "allowed_updates": ["message", "callback_query"],
+        }
         if offset is not None:
             payload["offset"] = offset
         updates = await self._request("getUpdates", payload, timeout=POLL_TIMEOUT + 10)
@@ -72,15 +85,47 @@ class TelegramClient:
             raise TelegramError("getUpdates")
         return updates
 
-    async def reply(
-        self, *, chat_id: int, message_id: int, thread_id: int | None, text: str
+    async def send_card(
+        self,
+        *,
+        chat_id: int,
+        thread_id: int | None,
+        text: str,
+        keyboard: Keyboard,
+        reply_to: int | None = None,
     ) -> None:
-        payload = {
+        payload: dict[str, Any] = {
             "chat_id": chat_id,
             "text": text,
-            "reply_parameters": {"message_id": message_id},
+            "reply_markup": keyboard,
+            "link_preview_options": {"is_disabled": True},
         }
+        if reply_to is not None:
+            payload["reply_parameters"] = {
+                "message_id": reply_to,
+                "allow_sending_without_reply": True,
+            }
         # O General é o destino padrão; não envie 1 como thread de destino.
         if thread_id not in (None, 1):
             payload["message_thread_id"] = thread_id
         await self._request("sendMessage", payload, timeout=10)
+
+    async def answer_callback(self, query_id: str, text: str) -> None:
+        await self._request(
+            "answerCallbackQuery", {"callback_query_id": query_id, "text": text}, timeout=10
+        )
+
+    async def edit_card(
+        self, *, chat_id: int, message_id: int, text: str, keyboard: Keyboard
+    ) -> None:
+        await self._request(
+            "editMessageText",
+            {
+                "chat_id": chat_id,
+                "message_id": message_id,
+                "text": text,
+                "reply_markup": keyboard,
+                "link_preview_options": {"is_disabled": True},
+            },
+            timeout=10,
+        )

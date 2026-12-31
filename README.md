@@ -1,6 +1,6 @@
 # LinkFlow
 
-Serviço pessoal e local para capturar links pelo Telegram, salvá-los no PostgreSQL e organizar a triagem. O worker do Telegram e a API local usam o mesmo serviço de captura, e a API permite listar os links salvos. A integração com o Obsidian fica para uma etapa seguinte.
+Serviço local para capturar links, classificá-los sem rede e fazer a triagem pelo Telegram. O worker e a API compartilham a captura no PostgreSQL. O fluxo diário não depende de Gemini, scraping nem Obsidian.
 
 ## Grade de desenvolvimento
 
@@ -12,6 +12,7 @@ Serviço pessoal e local para capturar links pelo Telegram, salvá-los no Postgr
 | **0.4 · Saúde da API** | FastAPI com `GET /health` | 0.2 | Consulta real ao banco: HTTP `200` com PostgreSQL disponível e `503` quando indisponível. |
 | **1 · Captura pela API** | `POST /links` e `GET /links` | 0.3, 0.4 | URLs inválidas não são gravadas; capturas equivalentes não duplicam registros, mesmo em paralelo. |
 | **2 · Captura pelo Telegram** | Long polling no grupo e tópico `Inbox` autorizados | 1 | Bot confirma `salvo` ou `já cadastrado` e não avança o offset de uma mensagem válida até concluir todas as gravações. |
+| **3 · Triagem diária** | Classificação local, botões, tópicos opcionais e `systemd --user` | 2 | Tipo e status persistem no banco; sem destino configurado o cartão fica no Inbox. |
 
 ## Rodar localmente
 
@@ -45,7 +46,7 @@ Para rodar só a API no NixOS, use `nix-shell --run '.venv/bin/uvicorn app.main:
 Com a API rodando, execute em outro terminal (ative a `.venv` para usar o Alembic):
 
 ```bash
-alembic current                    # deve mostrar 0001 (head)
+alembic current                    # deve mostrar 0003 (head)
 alembic check                      # sem diferenças entre a migração e o modelo
 curl -i http://127.0.0.1:8000/health # 200: banco disponível
 docker compose stop postgres
@@ -70,7 +71,7 @@ curl -i http://127.0.0.1:8000/links \
 curl 'http://127.0.0.1:8000/links?limit=10&offset=0'
 ```
 
-- `POST /links` retorna `201` na primeira captura e `200` com o mesmo registro se a URL já estiver cadastrada. O registro contém `id`, `url`, `domain`, `status` e `created_at`. Uma URL inválida retorna `422` e não é gravada.
+- `POST /links` retorna `201` na primeira captura e `200` com o mesmo registro se a URL já estiver cadastrada. O registro contém `id`, `url`, `domain`, `link_type`, `status`, `created_at` e `updated_at`. Uma URL inválida retorna `422` e não é gravada.
 - `GET /links` retorna uma lista do mais recente para o mais antigo. `limit` é `50` por padrão (máximo `100`) e `offset` começa em `0`.
 - A captura não acessa o destino. Aceita URLs HTTP(S) sem usuário ou senha, normaliza host e porta padrão e remove os parâmetros de rastreio conhecidos `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` e `utm_id`. Preserva caminhos, fragmentos e a ordem e a codificação dos demais parâmetros. Se detectar parâmetros comuns de assinatura ou token, mantém a consulta inteira. A URL normalizada tem limite de 2.048 bytes.
 
@@ -87,9 +88,39 @@ alembic upgrade head
 python -m app.bot
 ```
 
-O worker roda separado da API e pode ser encerrado com `Ctrl+C`. Envia a confirmação como resposta à mensagem original. Se houver vários links, grava em ordem, um por transação, e responde com uma contagem única ao terminar. Se o banco falhar no meio, tenta a mensagem novamente sem duplicar os links que já foram gravados. Se apenas o envio da resposta falhar, registra o erro e segue para a próxima mensagem.
+O worker roda separado da API e pode ser encerrado com `Ctrl+C`. Cada link gera um cartão com o tipo, o status e os botões **📌 Para ler** e **✅ Lido**. Se houver vários links, grava todos em ordem, um por transação, antes de enviar os cartões. Se o banco falhar no meio, tenta a mensagem de novo sem duplicar links. Se apenas o envio falhar, registra o erro e continua.
 
-Para validar no grupo real, envie uma URL nova no Inbox e confira `salvo`; reenvie a mesma e confira `já cadastrado`. Use `GET /links` para conferir que só há um registro. Em outro tópico, envie uma URL diferente e confira que não há resposta nem registro. Para testar a retomada no ambiente local, mantenha o worker ligado, pare o PostgreSQL com `docker compose stop postgres`, envie um link novo no Inbox e confira que só chega confirmação após `docker compose up -d --wait postgres`.
+O tipo é definido sem abrir o link. Repositórios, cursos, documentação e sites de estudo como `zerouni.study` ficam em `tecnico`. Sites de vagas e caminhos de carreira ficam em `vaga`. Plataformas de livros ficam em `livro` quando a URL não dá uma pista técnica. A regra para lojas como Amazon é uma aproximação: só pelo domínio não dá para confirmar se é um livro nem se ele é de fantasia. Notícias, mídias sociais e links sem regra ficam em `outro`. A migração `0003` atualiza só o tipo dos links existentes, preservando URLs, status e `updated_at`.
+
+### Destinos opcionais e triagem
+
+| Variável no `.env` | Tipos encaminhados |
+| --- | --- |
+| `TELEGRAM_TOPIC_VAGAS_ID` | `vaga` |
+| `TELEGRAM_TOPIC_TECNICO_ID` | `tecnico` |
+| `TELEGRAM_TOPIC_LIVROS_ID` | `livro` |
+| `TELEGRAM_TOPIC_DIVERSOS_ID` | `outro` |
+
+Sem destino configurado, o cartão é uma resposta no Inbox. Se o destino estiver configurado, o cartão é enviado ao tópico indicado no mesmo grupo. Mensagens comuns fora do Inbox continuam ignoradas; os botões dos cartões podem ser acionados por membros do grupo autorizado em qualquer tópico. Cliques repetidos no mesmo estado não alteram `updated_at`.
+
+Para validar no grupo real, envie uma URL nova do GitHub no Inbox e confira `salvo`, o tipo e os dois botões. Clique em **Para ler**, depois em **Lido** e confira o cartão e `GET /links`. Reinicie o worker e confirme que o estado foi preservado. Com um destino configurado, envie um link desse tipo; confirme que o cartão chegou lá e que um tipo sem destino continua no Inbox.
+
+### Iniciar com `systemd --user`
+
+Suba o PostgreSQL com `docker compose up -d --wait postgres` e aplique `alembic upgrade head` antes de habilitar o serviço. O Compose usa `restart: unless-stopped` para o banco; o worker retenta a gravação se o banco estiver temporariamente fora do ar. Encerre qualquer worker manual antes de iniciar a unidade.
+
+Os arquivos abaixo assumem o projeto em `~/Codigos/linkflow`. Se o caminho for diferente, ajuste `WorkingDirectory` e `ExecStart` na cópia instalada.
+
+```bash
+install -Dm644 deploy/systemd/linkflow-bot.service ~/.config/systemd/user/linkflow-bot.service
+# Só no NixOS, use a biblioteca C++ que o shell.nix fornece:
+install -Dm644 deploy/systemd/nixos.conf ~/.config/systemd/user/linkflow-bot.service.d/nixos.conf
+systemctl --user daemon-reload
+systemctl --user enable --now linkflow-bot.service
+journalctl --user -u linkflow-bot.service -f
+```
+
+Os logs registram eventos de captura, tipo, mudança de status e falhas com IDs e códigos, sem exibir o token ou a URL. No NixOS, a unidade e o override também podem ser declarados no Home Manager depois de validados.
 
 ## Rodar os testes
 

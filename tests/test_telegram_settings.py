@@ -25,9 +25,13 @@ def test_only_worker_loads_required_telegram_settings(monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456789:" + "x" * 35)
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "-1001234567890")
     monkeypatch.setenv("TELEGRAM_INBOX_TOPIC_ID", "1")
+    monkeypatch.setenv("TELEGRAM_TOPIC_VAGAS_ID", "5")
+    monkeypatch.setenv("TELEGRAM_TOPIC_TECNICO_ID", "")
     settings = TelegramSettings()
     assert settings.telegram_chat_id == -1001234567890
     assert settings.telegram_inbox_topic_id == 1
+    assert settings.telegram_topic_vagas_id == 5
+    assert settings.telegram_topic_tecnico_id is None
     assert settings.telegram_bot_token.get_secret_value() not in repr(settings)
 
 

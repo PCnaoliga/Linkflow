@@ -1,0 +1,17 @@
+[Unit]
+Description=LinkFlow - worker do Telegram
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Codigos/linkflow
+ExecStart=%h/Codigos/linkflow/.venv/bin/python -m app.bot
+Restart=on-failure
+RestartSec=5s
+RestartPreventExitStatus=2
+Environment=PYTHONUNBUFFERED=1
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

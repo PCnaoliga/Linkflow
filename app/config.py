@@ -35,6 +35,21 @@ class TelegramSettings(Settings):
     telegram_bot_token: SecretStr
     telegram_chat_id: int = Field(lt=0)
     telegram_inbox_topic_id: int = Field(ge=1)
+    telegram_topic_vagas_id: int | None = Field(default=None, ge=1)
+    telegram_topic_tecnico_id: int | None = Field(default=None, ge=1)
+    telegram_topic_livros_id: int | None = Field(default=None, ge=1)
+    telegram_topic_diversos_id: int | None = Field(default=None, ge=1)
+
+    @field_validator(
+        "telegram_topic_vagas_id",
+        "telegram_topic_tecnico_id",
+        "telegram_topic_livros_id",
+        "telegram_topic_diversos_id",
+        mode="before",
+    )
+    @classmethod
+    def allow_empty_topic(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("telegram_bot_token")
     @classmethod

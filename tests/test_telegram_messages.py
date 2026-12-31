@@ -36,6 +36,7 @@ def test_accepts_general_with_or_without_thread(message, thread_id):
         {"chat": {"id": -1000000000000}},
         {"message_thread_id": 22},
         {"message_thread_id": True},
+        {"is_topic_message": True},
         {"from": {"is_bot": True}},
         {"forum_topic_reopened": {}},
         {"text": "Bom dia!"},

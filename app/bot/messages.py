@@ -1,3 +1,4 @@
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -6,6 +7,7 @@ from app.services.urls import InvalidLinkURL, normalize_url
 
 
 _HTTP_URL = re.compile(r"""(?<![\w./@+-])https?://[^\s<>"'`]+""", re.IGNORECASE)
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -81,9 +83,16 @@ def select_link_message(
 
     thread_id = message.get("message_thread_id")
     if thread_id is None:
-        if topic_id != 1:
-            return None
-    elif type(thread_id) is not int or thread_id != topic_id:
+        in_inbox = topic_id == 1 and message.get("is_topic_message") is not True
+    else:
+        in_inbox = type(thread_id) is int and thread_id == topic_id
+    if not in_inbox:
+        update_id = update.get("update_id")
+        if type(update_id) is int:
+            logger.info(
+                "event=message_ignored reason=outside_inbox update_id=%s topic_id=%s",
+                update_id, thread_id if type(thread_id) is int else None,
+            )
         return None
 
     message_id = message.get("message_id")

@@ -46,6 +46,8 @@ async def test_capture_and_replay_return_the_same_record(client):
     assert link["url"] == f"https://example.com/{path}?id=3#intro"
     assert link["domain"] == "example.com"
     assert link["status"] == "inbox"
+    assert link["link_type"] == "outro"
+    assert link["updated_at"] == link["created_at"]
     assert datetime.fromisoformat(link["created_at"]).tzinfo is not None
 
     duplicate = await client.post("/links", json={"url": link["url"]})

@@ -1,11 +1,13 @@
 from dataclasses import dataclass
+from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.models import Link
-from app.schemas import LinkRead
+from app.schemas import LinkRead, TriageStatus
+from app.services.classifier import classify_link
 from app.services.urls import normalize_url
 
 
@@ -18,11 +20,21 @@ class CaptureResult:
     created: bool
 
 
+@dataclass(frozen=True)
+class StatusResult:
+    link: LinkRead
+    changed: bool
+
+
 async def capture_link(engine: AsyncEngine, url: str) -> CaptureResult:
     normalized = normalize_url(url)
     statement = (
         insert(links)
-        .values(url=normalized.url, domain=normalized.domain)
+        .values(
+            url=normalized.url,
+            domain=normalized.domain,
+            link_type=classify_link(normalized.url),
+        )
         .on_conflict_do_nothing(index_elements=[links.c.url])
         .returning(links)
     )
@@ -37,6 +49,26 @@ async def capture_link(engine: AsyncEngine, url: str) -> CaptureResult:
         link = LinkRead.model_validate(row)
 
     return CaptureResult(link=link, created=created)
+
+
+async def set_link_status(
+    engine: AsyncEngine, link_id: UUID, status: TriageStatus
+) -> StatusResult | None:
+    statement = (
+        update(links)
+        .where(links.c.id == link_id, links.c.status != status)
+        .values(status=status, updated_at=func.now())
+        .returning(links)
+    )
+    async with engine.begin() as connection:
+        row = (await connection.execute(statement)).mappings().one_or_none()
+        changed = row is not None
+        if row is None:
+            existing = await connection.execute(select(links).where(links.c.id == link_id))
+            row = existing.mappings().one_or_none()
+        if row is None:
+            return None
+        return StatusResult(link=LinkRead.model_validate(row), changed=changed)
 
 
 async def list_links(engine: AsyncEngine, *, limit: int, offset: int) -> list[LinkRead]:
