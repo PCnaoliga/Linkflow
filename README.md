@@ -1,6 +1,6 @@
 # LinkFlow
 
-Serviço pessoal de captura e triagem de links. A API local já salva e lista links no PostgreSQL. O worker do Telegram usa o mesmo serviço de captura. A integração com o Obsidian fica para uma etapa seguinte.
+Serviço pessoal e local para capturar links pelo Telegram, salvá-los no PostgreSQL e organizar a triagem. O worker do Telegram e a API local usam o mesmo serviço de captura, e a API permite listar os links salvos. A integração com o Obsidian fica para uma etapa seguinte.
 
 ## Grade de desenvolvimento
 
