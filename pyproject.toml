@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "linkflow"
+version = "0.1.0"
+description = "Serviço pessoal de captura e triagem de links."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.121,<1",
+    "uvicorn>=0.38,<1",
+    "sqlalchemy[asyncio]>=2.0.44,<2.1",
+    "asyncpg>=0.31,<1",
+    "alembic>=1.16,<2",
+    "pydantic-settings>=2.12,<3",
+]
+
+[tool.setuptools.packages.find]
+include = ["app", "app.*"]
