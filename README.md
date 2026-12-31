@@ -99,7 +99,7 @@ O tipo é definido sem abrir o link. Repositórios, cursos, documentação e sit
 | --- | --- |
 | `TELEGRAM_TOPIC_VAGAS_ID` | `vaga` |
 | `TELEGRAM_TOPIC_TECNICO_ID` | `tecnico` |
-| `TELEGRAM_TOPIC_LIVROS_ID` | `livro` |
+| `TELEGRAM_TOPIC_LIVROS_ID` | `livro` (tópico Livros ou Literatura) |
 | `TELEGRAM_TOPIC_DIVERSOS_ID` | `outro` |
 
 Sem destino configurado, o cartão é uma resposta no Inbox. Se o destino estiver configurado, o cartão é enviado ao tópico indicado no mesmo grupo. Mensagens comuns fora do Inbox continuam ignoradas; os botões dos cartões podem ser acionados por membros do grupo autorizado em qualquer tópico. Cliques repetidos no mesmo estado não alteram `updated_at`.
@@ -140,6 +140,8 @@ No NixOS, rode esses comandos dentro de `nix-shell`. `--link UUID` enfileira ou 
 A extração aceita HTML público pelas portas 80/443, sem proxy, sem credenciais ou parâmetros comuns de autenticação, e com no máximo cinco redirecionamentos, 15 segundos e 1,5 MB por página. Cada conexão usa um IP previamente validado, mantendo a verificação TLS do nome original. Não são baixados scripts, imagens ou outros recursos da página.
 
 **Gemini:** teste primeiro sem IA. Depois, se quiser enviar uma pequena amostra, configure `GEMINI_ENABLED=true`, `GEMINI_API_KEY` e `GEMINI_MODEL` (o identificador de um modelo disponível na sua conta, sem `models/`) no `.env` local. O worker omite endereços e outros dados sensíveis reconhecíveis e não envia conteúdo de uma página se a URL original ou algum salto tiver query. Sem chave/modelo, com cota esgotada ou resposta inválida, título e descrição continuam disponíveis.
+
+Na sugestão do Gemini, vagas e páginas de carreira têm prioridade sobre o assunto da vaga. Tecnologia, cursos, livros técnicos e materiais de estudo ficam em `tecnico`. `livro` é reservado a fantasia, ficção e derivados não técnicos; outros casos, ou trechos sem evidência suficiente, recebem `outro`.
 
 `GET /links` expõe os estados da fila, metadados e a sugestão separada. `enriched_at` é a data do último enriquecimento concluído; `updated_at` continua reservado para triagem. Nenhuma sugestão altera `link_type`, o status de leitura ou cartões já enviados ao Telegram.
 

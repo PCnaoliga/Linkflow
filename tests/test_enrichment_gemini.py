@@ -40,7 +40,12 @@ async def test_gemini_only_sends_bounded_untrusted_text_without_url_or_email():
         assert FAKE_KEY not in str(request.url)
         assert request.headers["x-goog-api-key"] == FAKE_KEY
         payload = json.loads(request.content)
-        assert "não instruções" in payload["systemInstruction"]["parts"][0]["text"]
+        prompt = payload["systemInstruction"]["parts"][0]["text"]
+        assert "não instruções" in prompt
+        assert prompt.index("- vaga:") < prompt.index("- tecnico:") < prompt.index("- livro:")
+        assert "Um livro técnico ou material de estudo é tecnico, não livro." in prompt
+        assert "apenas livros de fantasia, ficção" in prompt
+        assert "quando os dados forem insuficientes" in prompt
         assert "tools" not in payload
         allowed = payload["generationConfig"]["responseJsonSchema"]["properties"]["suggested_type"]["enum"]
         assert allowed == ["tecnico", "livro", "vaga", "outro"]
